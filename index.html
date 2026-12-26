@@ -206,10 +206,22 @@ async function start() {
     return;
   }
   render();
-  if (DB_URL) try {
-    const r = await fetch(DB_URL + "/plays.json");
-    if (r.ok) { counts = await r.json() || {}; render(); }
-  } catch (e) { console.warn(e); }
+  if (DB_URL) watchPlays();
+}
+
+// Живое обновление: Firebase сам присылает изменения, пока сайт открыт
+function watchPlays() {
+  const stream = new EventSource(DB_URL + "/plays.json");
+  const apply = e => {
+    const { path, data } = JSON.parse(e.data);
+    if (path === "/") {
+      if (e.type === "put") counts = data || {};
+      else Object.assign(counts, data);
+    } else counts[path.slice(1)] = data || 0;
+    render();
+  };
+  stream.addEventListener("put", apply);
+  stream.addEventListener("patch", apply);
 }
 window.onhashchange = render;
 start();
