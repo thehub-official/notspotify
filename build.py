@@ -29,6 +29,7 @@ def track(folder, artist):
             "year": data.get("year", ""),
             "number": data.get("number", 0),
             "artist": artist,
+            "authors": data.get("authors", []),
             "path": folder.as_posix(),
             "cover": cover(folder),
         }
