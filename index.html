@@ -115,6 +115,7 @@ function render() {
   const head = el("div", "head" + (album ? " square" : ""));
   head.append(img(album ? pic(album.cover) || icon : icon), el("h1", "", album ? album.title : a.name));
   if (album) head.append(el("p", "dim", a.name + (album.year ? ", " + album.year : "")));
+  if (!album) head.append(el("p", "dim", "Всего прослушиваний: " + a.tracks.reduce((sum, t) => sum + plays(t), 0)));
   app.append(back, head);
 
   if (!album && a.albums.length) {
