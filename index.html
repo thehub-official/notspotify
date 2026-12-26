@@ -24,22 +24,41 @@ a{color:inherit;text-decoration:none}
 .track img{width:52px;height:52px;border-radius:6px;object-fit:cover;background:var(--panel)}
 .info{flex:1;min-width:0;overflow-wrap:anywhere}
 .info b{display:block}
+.year{width:40px;text-align:center}
+.count{min-width:52px;text-align:right}
 small,.dim{color:var(--dim);font-size:14px}
 :focus-visible{outline:3px solid var(--hot)}
-footer{position:fixed;left:0;right:0;bottom:0;background:var(--panel);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-footer div{max-width:760px;margin:0 auto 6px}
-audio{display:block;width:100%;max-width:760px;margin:auto}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid #4a3b73;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+footer[hidden]{display:none}
+.row,#seek{display:flex;width:100%;max-width:760px;margin:auto}
+.row{align-items:center;gap:10px}
+.row img{width:48px;height:48px;border-radius:6px;object-fit:cover}
+#now{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row button{border:0;border-radius:8px;background:var(--bg);color:var(--text);font:inherit;padding:8px 10px;cursor:pointer}
+#toggle{min-width:42px}
+#seek{margin-top:8px;accent-color:var(--hot)}
 </style>
 </head>
 <body>
 <main id="app">Загрузка…</main>
-<footer id="bar" hidden><div id="now"></div><audio id="audio" controls></audio></footer>
+<footer id="bar" hidden>
+  <div class="row">
+    <img id="cover" alt="">
+    <button id="toggle" aria-label="Играть или пауза">⏸</button>
+    <div id="now"></div>
+    <small id="dur"></small>
+    <button id="mode"></button>
+  </div>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
+  <audio id="audio"></audio>
+</footer>
 <script>
 // Адрес базы Firebase для общих прослушиваний, например "https://my-music-default-rtdb.firebaseio.com"
 const DB_URL = "";
 
-const app = document.getElementById("app"), audio = document.getElementById("audio");
-let artists = [], counts = {}, current = null, queue = [], listened = 0, last = 0, counted = false;
+const $ = id => document.getElementById(id);
+const app = $("app"), audio = $("audio");
+let artists = [], counts = {}, current = null, listened = 0, last = 0, counted = false;
 
 const url = (...p) => p.map(encodeURIComponent).join("/");
 const key = t => btoa(String.fromCharCode(...new TextEncoder().encode(t.path))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");
@@ -77,12 +96,13 @@ function render() {
   const head = el("div", "head"), icon = url("artists", a.name, "icon.png");
   head.append(img(icon), el("h1", "", a.name));
   app.append(back, head);
-  for (const t of a.tracks) {
+  const sorted = [...a.tracks].sort((x, y) => plays(y) - plays(x));
+  for (const t of sorted) {
     const row = el("button", "track" + (current === t ? " on" : ""));
     const info = el("span", "info");
     info.append(el("b", "", t.title), el("small", "", time(t.duration)));
-    row.append(img(url("artists", a.name, t.folder, "icon.png"), icon), info, el("small", "", "▶ " + plays(t)));
-    row.onclick = () => { queue = a.tracks; play(t); };
+    row.append(img(url("artists", a.name, t.folder, "icon.png"), icon), info, el("small", "year", t.year || ""), el("small", "count", "▶ " + plays(t)));
+    row.onclick = () => { play(t); };
     app.append(row);
   }
   if (!a.tracks.length) app.append(el("p", "dim", "У артиста пока нет треков."));
@@ -93,8 +113,13 @@ function play(t) {
   current = t;
   audio.src = url(...t.path.split("/"), "audio.mp3");
   reset(); last = 0;
-  document.getElementById("bar").hidden = false;
-  document.getElementById("now").textContent = t.artist + " — " + t.title;
+  $("bar").hidden = false;
+  $("now").textContent = t.title;
+  $("dur").textContent = time(t.duration);
+  $("seek").value = 0;
+  const icon = url("artists", t.artist, "icon.png");
+  $("cover").onerror = () => { $("cover").onerror = null; $("cover").src = icon; };
+  $("cover").src = url(...t.path.split("/"), "icon.png");
   audio.play().catch(() => {});
   render();
 }
@@ -108,9 +133,37 @@ audio.ontimeupdate = () => {
 };
 audio.onseeking = () => { last = audio.currentTime; };
 audio.onended = () => {
-  const next = queue[queue.indexOf(current) + 1];
-  if (next) play(next); else reset();
+  reset();
+  if (mode === "loop") { audio.currentTime = 0; audio.play(); return; }
+  const tracks = artists.find(a => a.name === current.artist).tracks;
+  let next;
+  if (mode === "random") {
+    const others = tracks.filter(t => t !== current);
+    next = others[Math.floor(Math.random() * others.length)];
+  } else {
+    // по дате релиза: от старых к новым
+    const byYear = [...tracks].sort((x, y) => (Number(x.year) || 0) - (Number(y.year) || 0));
+    next = byYear[byYear.indexOf(current) + 1];
+  }
+  if (next) play(next);
 };
+
+const MODES = { order: "➡️ По порядку", loop: "🔂 Повтор", random: "🔀 Случайно" };
+let mode = "order";
+try { const m = localStorage.getItem("mode"); if (MODES[m]) mode = m; } catch (e) {}
+function showMode() { $("mode").textContent = MODES[mode]; }
+$("mode").onclick = () => {
+  const keys = Object.keys(MODES);
+  mode = keys[(keys.indexOf(mode) + 1) % keys.length];
+  try { localStorage.setItem("mode", mode); } catch (e) {}
+  showMode();
+};
+showMode();
+$("toggle").onclick = () => audio.paused ? audio.play() : audio.pause();
+audio.onplay = () => $("toggle").textContent = "⏸";
+audio.onpause = () => $("toggle").textContent = "▶";
+$("seek").oninput = () => { if (audio.duration) audio.currentTime = $("seek").value / 1000 * audio.duration; };
+audio.addEventListener("timeupdate", () => { if (audio.duration) $("seek").value = audio.currentTime / audio.duration * 1000; });
 
 async function addPlay(t) {
   if (!DB_URL) return;
