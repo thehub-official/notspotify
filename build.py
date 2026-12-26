@@ -16,6 +16,7 @@ for artist in sorted(p for p in root.glob("*") if p.is_dir()):
                 "title": data.get("title") or folder.name,
                 "duration": data.get("duration", ""),
                 "plays": data.get("plays", 0),
+                "year": data.get("year", ""),
                 "artist": artist.name,
                 "folder": folder.name,
                 "path": folder.as_posix(),
