@@ -78,7 +78,10 @@ function el(tag, cls, text) {
 }
 function img(src, fallback) {
   const i = el("img"); i.alt = ""; i.src = src;
-  if (fallback) i.onerror = () => { i.onerror = null; i.src = fallback; };
+  i.onerror = () => {
+    if (fallback) { i.src = fallback; fallback = null; }
+    else { i.onerror = null; i.src = EMPTY; }
+  };
   return i;
 }
 
@@ -96,9 +99,12 @@ function render() {
   const a = artists.find(x => x.name === name);
   app.replaceChildren();
   if (!a) {
-    app.append(el("h1", "", "Наша музыка"));
+    const add = el("a", "dim", "+ Выложить музыку"); add.href = "upload.html";
+    app.append(el("h1", "", "Наша музыка"), add);
     const grid = el("div", "grid");
-    for (const x of artists) grid.append(card("#" + encodeURIComponent(x.name), url("artists", x.name, "icon.png"), x.name, "", ""));
+    grid.style.marginTop = "20px";
+    const total = x => x.tracks.reduce((sum, t) => sum + plays(t), 0);
+    for (const x of [...artists].sort((x, y) => total(y) - total(x))) grid.append(card("#" + encodeURIComponent(x.name), url("artists", x.name, "icon.png"), x.name, "", ""));
     app.append(artists.length ? grid : el("p", "dim", "Пока пусто. Добавь папку артиста в artists."));
     return;
   }
@@ -143,7 +149,7 @@ function play(t) {
   $("dur").textContent = time(t.duration);
   $("seek").value = 0;
   const icon = url("artists", t.artist, "icon.png");
-  $("cover").onerror = () => { $("cover").onerror = null; $("cover").src = icon; };
+  $("cover").onerror = () => { $("cover").onerror = () => { $("cover").onerror = null; $("cover").src = EMPTY; }; $("cover").src = icon; };
   $("cover").src = pic(t.cover) || icon;
   audio.play().catch(() => {});
   render();
