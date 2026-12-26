@@ -27,6 +27,7 @@ h2{font-size:20px;margin:28px 0 12px}
 .info{flex:1;min-width:0;overflow-wrap:anywhere}
 .info b{display:block}
 .square img,.head.square img{border-radius:10px}
+.authors{display:block;overflow:hidden;text-overflow:ellipsis}
 .year{width:40px;text-align:center}
 .count{min-width:52px;text-align:right}
 small,.dim{color:var(--dim);font-size:14px}
@@ -116,13 +117,13 @@ function render() {
     app.append(el("h2", "", "Альбомы"), grid, el("h2", "", "Треки"));
   }
   // в альбоме порядок альбома, у артиста сначала популярные
-  const list = album ? a.tracks.filter(t => t.album === album.id)
+  const list = album ? a.tracks.filter(t => t.artist === a.name && t.album === album.id)
                      : [...a.tracks].sort((x, y) => plays(y) - plays(x));
   for (const t of list) {
     const row = el("button", "track" + (current === t ? " on" : ""));
     const info = el("span", "info");
-    info.append(el("b", "", t.title), el("small", "", time(t.duration)));
-    row.append(img(pic(t.cover) || icon, icon), info, el("small", "year", String(t.year || "")), el("small", "count", "▶ " + plays(t)));
+    info.append(el("b", "", t.title), el("small", "authors", t.authors.join(", ")), el("small", "", time(t.duration)));
+    row.append(img(pic(t.cover) || url("artists", t.artist, "icon.png"), icon), info, el("small", "year", String(t.year || "")), el("small", "count", "▶ " + plays(t)));
     row.onclick = () => {
       queue = album ? list : [...a.tracks].sort((x, y) => (Number(x.year) || 0) - (Number(y.year) || 0));
       play(t);
@@ -138,7 +139,7 @@ function play(t) {
   audio.src = url(...t.path.split("/"), "audio.mp3");
   reset(); last = 0;
   $("bar").hidden = false;
-  $("now").textContent = t.title;
+  $("now").replaceChildren(t.title, el("small", "authors", t.authors.join(", ")));
   $("dur").textContent = time(t.duration);
   $("seek").value = 0;
   const icon = url("artists", t.artist, "icon.png");
@@ -196,6 +197,18 @@ async function addPlay(t) {
   } catch (e) { console.warn(e); }
 }
 
+// Первый автор: владелец папки, остальные берутся из "authors" в track.json
+function addCollabs() {
+  const all = artists.flatMap(a => a.tracks);
+  for (const t of all) {
+    t.authors = [...new Set([t.artist, ...[].concat(t.authors || [])])];
+    for (const name of t.authors.slice(1)) {
+      const guest = artists.find(a => a.name === name);
+      if (guest) guest.tracks.push(t);
+    }
+  }
+}
+
 async function start() {
   try {
     const r = await fetch("library.json", { cache: "no-store" });
@@ -205,6 +218,7 @@ async function start() {
     app.textContent = "Не найден список треков (library.json). Проверь вкладку Actions на GitHub.";
     return;
   }
+  addCollabs();
   render();
   if (DB_URL) watchPlays();
 }
